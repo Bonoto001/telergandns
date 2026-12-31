@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bonoto Rich Editor</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root {
+      --bg: var(--tg-theme-bg-color, #17212b);
+      --card: var(--tg-theme-secondary-bg-color, #232e3c);
+      --text: var(--tg-theme-text-color, #f5f5f5);
+      --hint: var(--tg-theme-hint-color, #8b9bb4);
+      --accent: var(--tg-theme-button-color, #2ea6ff);
+      --accent-text: var(--tg-theme-button-text-color, #ffffff);
+      --border: rgba(255, 255, 255, 0.08);
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; padding: 12px 12px 84px; background: var(--bg); color: var(--text); }
+    h1 { font-size: 16px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+    .tab {
+      flex: 1; padding: 8px; border: 1px solid var(--border); border-radius: 10px;
+      background: var(--card); color: var(--hint); font-size: 13px; cursor: pointer;
+    }
+    .tab.active { background: var(--accent); color: var(--accent-text); border-color: transparent; font-weight: 600; }
+
+    .toolbar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+    .btn-add {
+      padding: 9px 6px; border: 1px solid var(--border); border-radius: 10px;
+      background: var(--card); color: var(--text); font-size: 12px; cursor: pointer;
+    }
+    .btn-add:active { opacity: 0.7; }
+
+    .block {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 10px; margin-bottom: 10px;
+    }
+    .block-head {
+      display: flex; justify-content: space-between; align-items: center;
+      margin-bottom: 8px; font-size: 12px; color: var(--hint); font-weight: 600;
+    }
+    .block-actions button {
+      background: rgba(255,255,255,0.06); border: none; color: var(--text);
+      border-radius: 6px; padding: 4px 8px; margin-left: 4px; font-size: 12px; cursor: pointer;
+    }
+    .block-actions .del { color: #ff6b6b; }
+
+    input, textarea {
+      width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 8px 10px; font-size: 14px; outline: none; margin-bottom: 6px;
+    }
+    textarea { resize: vertical; min-height: 60px; }
+    .hint { font-size: 11px; color: var(--hint); margin: 0; }
+
+    .preview-box {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; line-height: 1.45; font-size: 14px;
+    }
+    .preview-box h2 { font-size: 18px; margin: 0 0 8px; }
+    .preview-box h3 { font-size: 15px; margin: 12px 0 6px; }
+    .preview-box p { margin: 6px 0; }
+    .preview-box blockquote {
+      margin: 8px 0; padding: 6px 10px; border-left: 3px solid var(--accent);
+      background: rgba(255,255,255,0.04); border-radius: 0 8px 8px 0;
+    }
+    .preview-box table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 13px; }
+    .preview-box th, .preview-box td {
+      border: 1px solid var(--border); padding: 6px 8px; text-align: left;
+    }
+    .preview-box th { background: rgba(255,255,255,0.06); }
+    .preview-box details {
+      margin: 8px 0; padding: 8px 10px; background: rgba(255,255,255,0.04);
+      border-radius: 8px; border: 1px solid var(--border);
+    }
+    .preview-box summary { cursor: pointer; font-weight: 600; }
+
+    .footer {
+      position: fixed; bottom: 0; left: 0; right: 0; padding: 10px 12px;
+      background: var(--bg); border-top: 1px solid var(--border); display: flex; gap: 8px;
+    }
+    .btn-send {
+      width: 100%; padding: 12px; border: none; border-radius: 10px;
+      background: var(--accent); color: var(--accent-text); font-size: 15px; font-weight: 600; cursor: pointer;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <h1>
+    <span>🎛 Редактор поста</span>
+    <span style="font-size:12px;color:var(--hint)" id="counter">0 блоков</span>
+  </h1>
+
+  <div class="tabs">
+    <button class="tab active" onclick="setTab('edit')">Редактор</button>
+    <button class="tab" onclick="setTab('preview')">Превью</button>
+  </div>
+
+  <div id="view-edit">
+    <div class="toolbar">
+      <button class="btn-add" onclick="addBlock('h2')">+ Заголовок</button>
+      <button class="btn-add" onclick="addBlock('p')">+ Текст</button>
+      <button class="btn-add" onclick="addBlock('table')">+ Таблица</button>
+      <button class="btn-add" onclick="addBlock('list')">+ Список</button>
+      <button class="btn-add" onclick="addBlock('quote')">+ Цитата</button>
+      <button class="btn-add" onclick="addBlock('details')">+ Стрелочка ⌄</button>
+    </div>
+    <div id="blocks"></div>
+  </div>
+
+  <div id="view-preview" class="hidden">
+    <div class="preview-box" id="preview"></div>
+  </div>
+
+  <div class="footer">
+    <button class="btn-send" onclick="sendToBot()">Отправить черновик в бота</button>
+  </div>
+
+  <script>
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.ready(); tg.expand(); }
+
+    let blocks = [
+      { type: "h2", text: "BONOTO | Эдиты, интро и превью" },
+      { type: "p", text: "Монтаж и моушн-графика в After Effects для YouTube, TikTok и Shorts." },
+      { type: "table", text: "Услуга | Формат | Цена\nЭдиты CS2 | 15–30 сек | от 400 ₽\nИнтро | 3–7 сек | от 300 ₽" },
+      { type: "details", title: "Эдит CS2", text: "Видео/GIF добавишь в боте после отправки (или оставь текст)." }
+    ];
+
+    const labels = {
+      h2: "Заголовок", p: "Текст", table: "Таблица (через |)",
+      list: "Список", quote: "Цитата", details: "Раскрывающийся блок ⌄"
+    };
+
+    function esc(s) {
+      return (s || "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function addBlock(type) {
+      if (type === "details") blocks.push({ type, title: "Новый раздел", text: "" });
+      else if (type === "table") blocks.push({ type, text: "Колонка 1 | Колонка 2\nЗначение 1 | Значение 2" });
+      else blocks.push({ type, text: "" });
+      render();
+    }
+
+    function move(i, dir) {
+      const j = i + dir;
+      if (j < 0 || j >= blocks.length) return;
+      [blocks[i], blocks[j]] = [blocks[j], blocks[i]];
+      render();
+    }
+
+    function remove(i) { blocks.splice(i, 1); render(); }
+
+    function setTab(tab) {
+      document.querySelectorAll(".tab").forEach((el, idx) =>
+        el.classList.toggle("active", (tab === "edit" && idx === 0) || (tab === "preview" && idx === 1))
+      );
+      document.getElementById("view-edit").classList.toggle("hidden", tab !== "edit");
+      document.getElementById("view-preview").classList.toggle("hidden", tab !== "preview");
+      if (tab === "preview") renderPreview();
+    }
+
+    function render() {
+      const wrap = document.getElementById("blocks");
+      wrap.innerHTML = "";
+      document.getElementById("counter").textContent = `${blocks.length} блоков`;
+
+      blocks.forEach((b, i) => {
+        const div = document.createElement("div");
+        div.className = "block";
+        div.innerHTML = `
+          <div class="block-head">
+            <span>${labels[b.type]}</span>
+            <div class="block-actions">
+              <button onclick="move(${i}, -1)">↑</button>
+              <button onclick="move(${i}, 1)">↓</button>
+              <button class="del" onclick="remove(${i})">✕</button>
+            </div>
+          </div>
+        `;
+        if (b.type === "details") {
+          const inp = document.createElement("input");
+          inp.placeholder = "Название на стрелочке ⌄";
+          inp.value = b.title;
+          inp.oninput = e => blocks[i].title = e.target.value;
+          div.appendChild(inp);
+        }
+        const ta = document.createElement("textarea");
+        ta.placeholder = b.type === "table" ? "Строки с новой линии, колонки через |"
+          : b.type === "list" ? "Каждый пункт с новой строки" : "Введи текст...";
+        ta.value = b.text;
+        ta.oninput = e => blocks[i].text = e.target.value;
+        div.appendChild(ta);
+
+        if (b.type === "details") {
+          const h = document.createElement("p");
+          h.className = "hint";
+          h.textContent = "Чтобы спрятать туда видео/GIF, отправь этот черновик в бота и прикрепи файл.";
+          div.appendChild(h);
+        }
+        wrap.appendChild(div);
+      });
+    }
+
+    function renderPreview() {
+      const html = blocks.map(b => {
+        if (b.type === "h2") return `<h2>${esc(b.text)}</h2>`;
+        if (b.type === "p") return `<p>${esc(b.text).replace(/\n/g, "<br>")}</p>`;
+        if (b.type === "quote") return `<blockquote>${esc(b.text).replace(/\n/g, "<br>")}</blockquote>`;
+        if (b.type === "list") {
+          const lines = b.text.split("\n").map(x => x.trim()).filter(Boolean);
+          const ordered = /^\d+\./.test(lines[0] || "");
+          const items = lines.map(x => `<li>${esc(x.replace(/^(\d+\.|[-•*])\s*/, ""))}</li>`).join("");
+          return `<${ordered ? "ol" : "ul"}>${items}</${ordered ? "ol" : "ul"}>`;
+        }
+        if (b.type === "table") {
+          const rows = b.text.split("\n").filter(r => r.includes("|"));
+          return `<table>` + rows.map((r, idx) => {
+            const tag = idx === 0 ? "th" : "td";
+            return `<tr>${r.split("|").map(c => `<${tag}>${esc(c.trim())}</${tag}>`).join("")}</tr>`;
+          }).join("") + `</table>`;
+        }
+        if (b.type === "details") {
+          return `<details open><summary>${esc(b.title)}</summary><p>${esc(b.text)}</p></details>`;
+        }
+        return "";
+      }).join("");
+      document.getElementById("preview").innerHTML = html || "<p style='color:var(--hint)'>Пусто</p>";
+    }
+
+    function sendToBot() {
+      const payload = JSON.stringify({ action: "save_draft", blocks });
+      if (tg) tg.sendData(payload);
+      else alert("Открой этот файл внутри Telegram как Mini App!\n\n" + payload);
+    }
+
+    render();
+  </script>
+</body>
+</html>
